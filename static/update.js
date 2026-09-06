@@ -515,7 +515,7 @@ function updateSysInfo(gpuIndex) {
         packagesDiv.innerText = `${data["packages"]} packages installed`;
         uptimeDiv.innerText = `up ${data["uptime"]}`;
         hostDiv.innerText = data["host"];
-        processesDiv.innerText = `${data["processes"]} processes running`;
+        processesDiv.innerText = `${data["processes"]["processes"]} processes running`;
 
         if (cpuNameDiv.scrollHeight > cpuNameDiv.clientHeight) {
           cpuNameDiv.style.alignItems = "unset";

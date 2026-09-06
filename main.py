@@ -478,7 +478,7 @@ def edit_link():
 
 @app.route('/get_storage_usage')
 def get_storage_usage():
-    try:
+    try: #TODO instead of excluding filesystems, try only including the needed ones
         command = """df -h | grep -vE '^(overlay|tmpfs|devtmpfs|squashfs|proc|sysfs|efivarfs|cgroup2?|debugfs|tracefs|pstore|securityfs|devpts|fusectl|mqueue|autofs|rpc_pipefs|binfmt_misc|bpf)' | tr -s ' ' | jq -sR 'split("\n") | .[1:-1] | map(split(" ")) |
         map({"file_system": .[0],
             "total": .[1],
