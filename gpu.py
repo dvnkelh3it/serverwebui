@@ -246,20 +246,22 @@ def _discover_nvidia():
     ]
 
 
-def _discover_devices(sysfs_root):
-    return _discover_nvidia() + _discover_sysfs(sysfs_root)
+def _discover_devices(sysfs_root, include_nvidia=True):
+    if include_nvidia:
+        return _discover_nvidia() + _discover_sysfs(sysfs_root)
+    return _discover_sysfs(sysfs_root)
 
 
-def _cached_devices(sysfs_root, use_cache, cache_ttl):
-    key = str(sysfs_root)
+def _cached_devices(sysfs_root, use_cache, cache_ttl, include_nvidia=True):
+    key = (str(sysfs_root), include_nvidia)
     if not use_cache:
-        return _discover_devices(sysfs_root)
+        return _discover_devices(sysfs_root, include_nvidia=include_nvidia)
     now = time.monotonic()
     with _cache_lock:
         entry = _cache.get(key)
         if entry is not None and now - entry[0] < cache_ttl:
             return entry[1]
-    descriptors = _discover_devices(sysfs_root)
+    descriptors = _discover_devices(sysfs_root, include_nvidia=include_nvidia)
     with _cache_lock:
         _cache[key] = (time.monotonic(), descriptors)
     return descriptors
@@ -283,7 +285,7 @@ def _descriptor_to_gpu(descriptor):
 
 
 def get_gpus(sysfs_root=DEFAULT_SYSFS_ROOT, use_cache=True,
-             cache_ttl=CACHE_TTL):
+             cache_ttl=CACHE_TTL, include_nvidia=True):
     """Return a list of plain dicts, one per discovered GPU.
 
     Each dict has keys ``vendor``, ``name``, ``util``,
@@ -291,18 +293,22 @@ def get_gpus(sysfs_root=DEFAULT_SYSFS_ROOT, use_cache=True,
     metrics are ``None``.  ``sysfs_root`` is injectable so tests can
     point at a fake ``/sys/class/drm`` tree.  Pass
     ``use_cache=False`` (or call :func:`clear_cache`) to force a fresh
-    discovery scan.
+    discovery scan.  Pass ``include_nvidia=False`` to skip NVIDIA
+    discovery entirely (e.g. tests using a fake sysfs root).
     """
-    descriptors = _cached_devices(sysfs_root, use_cache, cache_ttl)
+    descriptors = _cached_devices(sysfs_root, use_cache, cache_ttl,
+                                  include_nvidia=include_nvidia)
     return [_descriptor_to_gpu(descriptor) for descriptor in descriptors]
 
 
 def discover_gpus(sysfs_root=DEFAULT_SYSFS_ROOT, use_cache=True,
-                  cache_ttl=CACHE_TTL):
+                  cache_ttl=CACHE_TTL, include_nvidia=True):
     """Return cached discovery descriptors (vendor, name, path).
 
     This is the discovery half of :func:`get_gpus`; metric values are
     intentionally not included.  NVIDIA descriptors carry the raw
-    ``nvitop`` device object under the ``_device`` key.
+    ``nvitop`` device object under the ``_device`` key.  Pass
+    ``include_nvidia=False`` to skip NVIDIA discovery entirely.
     """
-    return _cached_devices(sysfs_root, use_cache, cache_ttl)
+    return _cached_devices(sysfs_root, use_cache, cache_ttl,
+                           include_nvidia=include_nvidia)

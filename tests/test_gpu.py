@@ -75,6 +75,20 @@ class _BrokenNvidiaDevice(_FakeNvidiaDevice):
         raise RuntimeError("no temperature sensor")
 
 
+class _BlockNvitopFinder:
+    """sys.meta_path finder that makes ``import nvitop`` fail.
+
+    Installed only for the missing-package test, so the real package
+    (if installed) is genuinely unreachable even though merely popping
+    it from ``sys.modules`` would let the import system re-import it.
+    """
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == "nvitop" or fullname.startswith("nvitop."):
+            raise ImportError("nvitop is blocked for this test")
+        return None
+
+
 def _install_fake_nvitop(devices):
     module = types.ModuleType("nvitop")
     module.Device = type(
@@ -102,7 +116,7 @@ class SysfsDiscoveryTests(GpuTestCase):
     def test_amd_discovery_and_values(self):
         with TemporaryDirectory() as tmp:
             _make_amd_card(tmp)
-            gpus = gpu.get_gpus(sysfs_root=tmp)
+            gpus = gpu.get_gpus(sysfs_root=tmp, include_nvidia=False)
         self.assertEqual(len(gpus), 1)
         amd = gpus[0]
         self.assertEqual(amd["vendor"], "amd")
@@ -116,7 +130,7 @@ class SysfsDiscoveryTests(GpuTestCase):
     def test_intel_missing_files_return_none(self):
         with TemporaryDirectory() as tmp:
             _make_intel_card(tmp)
-            gpus = gpu.get_gpus(sysfs_root=tmp)
+            gpus = gpu.get_gpus(sysfs_root=tmp, include_nvidia=False)
         self.assertEqual(len(gpus), 1)
         intel = gpus[0]
         self.assertEqual(intel["vendor"], "intel")
@@ -132,22 +146,29 @@ class SysfsDiscoveryTests(GpuTestCase):
             _make_amd_card(tmp)
             _make_intel_card(tmp)
             _write(Path(tmp) / "card2" / "device" / "vendor", "0x1234\n")
-            gpus = gpu.get_gpus(sysfs_root=tmp)
+            gpus = gpu.get_gpus(sysfs_root=tmp, include_nvidia=False)
         self.assertEqual(sorted(g["vendor"] for g in gpus),
                          ["amd", "intel"])
 
     def test_missing_sysfs_root_returns_empty_without_crashing(self):
-        self.assertEqual(gpu.get_gpus(sysfs_root="/nonexistent-drm"), [])
+        self.assertEqual(
+            gpu.get_gpus(sysfs_root="/nonexistent-drm",
+                         include_nvidia=False),
+            [],
+        )
 
     def test_discovery_is_cached_until_cache_is_cleared(self):
         with TemporaryDirectory() as tmp:
             _make_amd_card(tmp)
-            self.assertEqual(len(gpu.get_gpus(sysfs_root=tmp)), 1)
+            self.assertEqual(
+                len(gpu.get_gpus(sysfs_root=tmp, include_nvidia=False)), 1)
             _make_intel_card(tmp)
             # Still cached: the new card is not rescanned yet.
-            self.assertEqual(len(gpu.get_gpus(sysfs_root=tmp)), 1)
+            self.assertEqual(
+                len(gpu.get_gpus(sysfs_root=tmp, include_nvidia=False)), 1)
             gpu.clear_cache()
-            self.assertEqual(len(gpu.get_gpus(sysfs_root=tmp)), 2)
+            self.assertEqual(
+                len(gpu.get_gpus(sysfs_root=tmp, include_nvidia=False)), 2)
 
 
 class NvidiaTests(GpuTestCase):
@@ -174,11 +195,19 @@ class NvidiaTests(GpuTestCase):
                          ["amd", "nvidia"])
 
     def test_missing_nvitop_does_not_crash(self):
-        # No stub installed (setUp removed any real one): sysfs only.
-        with TemporaryDirectory() as tmp:
-            _make_amd_card(tmp)
-            gpus = gpu.get_gpus(sysfs_root=tmp)
-        self.assertEqual([g["vendor"] for g in gpus], ["amd"])
+        # Genuinely simulate a missing nvitop on any machine: block the
+        # import via sys.meta_path (popping sys.modules alone would let
+        # a real installed package be re-imported) and use the default
+        # real sysfs root. A real AMD/Intel card may exist, so only
+        # assert no NVIDIA devices are reported, not an exact length.
+        sys.modules.pop("nvitop", None)
+        blocker = _BlockNvitopFinder()
+        sys.meta_path.insert(0, blocker)
+        try:
+            gpus = gpu.get_gpus()
+        finally:
+            sys.meta_path.remove(blocker)
+        self.assertNotIn("nvidia", [g["vendor"] for g in gpus])
 
     def test_broken_nvidia_metric_becomes_none(self):
         _install_fake_nvitop([_BrokenNvidiaDevice()])

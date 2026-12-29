@@ -52,9 +52,9 @@ def _first_line(output):
     return ""
 
 
-def _by_uuid_label(name):
+def _by_uuid_label(name, by_uuid_root="/dev/disk/by-uuid"):
     try:
-        entries = sorted(glob("/dev/disk/by-uuid/*"))
+        entries = sorted(glob(os.path.join(by_uuid_root, "*")))
     except Exception:
         return None
     for entry in entries:
@@ -67,11 +67,11 @@ def _by_uuid_label(name):
     return None
 
 
-def resolve_disk_label(name, runner=None):
+def resolve_disk_label(name, runner=None, by_uuid_root="/dev/disk/by-uuid"):
     """Resolve a short device name (e.g. ``sda``) to a full label.
 
     UUID-like names are returned as-is. Otherwise ``lsblk`` MODEL/SERIAL
-    is tried first, then ``blkid`` UUID, then ``/dev/disk/by-uuid/*``
+    is tried first, then ``blkid`` UUID, then ``<by_uuid_root>/*``
     symlink resolution. Any failure or empty result falls back to the
     short name. Results are cached in a module-level dict.
     """
@@ -102,7 +102,7 @@ def resolve_disk_label(name, runner=None):
             _disk_label_cache[name] = label
             return label
 
-    label = _by_uuid_label(name)
+    label = _by_uuid_label(name, by_uuid_root=by_uuid_root)
     if label:
         _disk_label_cache[name] = label
         return label
@@ -111,7 +111,7 @@ def resolve_disk_label(name, runner=None):
     return name
 
 
-def rewrite_disk_names(node, runner=None):
+def rewrite_disk_names(node, runner=None, by_uuid_root="/dev/disk/by-uuid"):
     """Recursively rewrite ``name`` of every ``type == "device"`` dict.
 
     In place; returns ``node`` for convenience. Dicts/lists without a
@@ -119,19 +119,24 @@ def rewrite_disk_names(node, runner=None):
     """
     if isinstance(node, dict):
         if node.get("type") == "device" and isinstance(node.get("name"), str):
-            node["name"] = resolve_disk_label(node["name"], runner=runner)
+            node["name"] = resolve_disk_label(node["name"], runner=runner,
+                                              by_uuid_root=by_uuid_root)
         for value in list(node.values()):
-            rewrite_disk_names(value, runner=runner)
+            rewrite_disk_names(value, runner=runner,
+                               by_uuid_root=by_uuid_root)
     elif isinstance(node, (list, tuple)):
         for item in node:
-            rewrite_disk_names(item, runner=runner)
+            rewrite_disk_names(item, runner=runner,
+                               by_uuid_root=by_uuid_root)
     return node
 
 
-def zfscheck(pool: str, display: str = "short", runner=None):
+def zfscheck(pool: str, display: str = "short", runner=None,
+             by_uuid_root="/dev/disk/by-uuid"):
     status = ZPool(check_name=True, name=pool).get_status()
     if display == "full":
-        rewrite_disk_names(status, runner=runner)
+        rewrite_disk_names(status, runner=runner,
+                           by_uuid_root=by_uuid_root)
     return status
 
 def getpoolinfo(pool: str):

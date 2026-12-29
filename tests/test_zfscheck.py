@@ -154,15 +154,27 @@ class ResolveDiskLabelTests(ZfscheckTestCase):
 
     def test_runner_failure_falls_back_to_short_name(self):
         calls = []
-        self.assertEqual(
-            zfscheck.resolve_disk_label("sdd", runner=_failing_runner(calls)),
-            "sdd",
-        )
+        with TemporaryDirectory() as tmp:
+            # Nonexistent by-uuid root: never consult real /dev/disk.
+            by_uuid_root = str(Path(tmp) / "no-such-by-uuid")
+            self.assertEqual(
+                zfscheck.resolve_disk_label(
+                    "sdd", runner=_failing_runner(calls),
+                    by_uuid_root=by_uuid_root),
+                "sdd",
+            )
         self.assertTrue(calls)
 
     def test_nonzero_returncode_is_a_failure(self):
         runner = lambda argv: _Result("should be ignored\n", returncode=1)
-        self.assertEqual(zfscheck.resolve_disk_label("sda", runner=runner), "sda")
+        with TemporaryDirectory() as tmp:
+            # Nonexistent by-uuid root: never consult real /dev/disk.
+            by_uuid_root = str(Path(tmp) / "no-such-by-uuid")
+            self.assertEqual(
+                zfscheck.resolve_disk_label("sda", runner=runner,
+                                            by_uuid_root=by_uuid_root),
+                "sda",
+            )
 
     def test_resolution_is_cached(self):
         calls = []
@@ -185,15 +197,11 @@ class ResolveDiskLabelTests(ZfscheckTestCase):
             target.write_bytes(b"")
             entry = Path(tmp) / UUID_SDB
             entry.symlink_to(target)
-            real_glob = zfscheck.glob
-            zfscheck.glob = lambda pattern: [str(entry)]
-            try:
-                self.assertEqual(
-                    zfscheck.resolve_disk_label("sda", runner=_failing_runner()),
-                    "UUID:" + UUID_SDB,
-                )
-            finally:
-                zfscheck.glob = real_glob
+            self.assertEqual(
+                zfscheck.resolve_disk_label(
+                    "sda", runner=_failing_runner(), by_uuid_root=tmp),
+                "UUID:" + UUID_SDB,
+            )
 
 
 class ZfscheckDisplayTests(ZfscheckTestCase):
@@ -211,8 +219,13 @@ class ZfscheckDisplayTests(ZfscheckTestCase):
         self.assertEqual(calls, [])
 
     def test_full_mode_rewrites_devices_recursively(self):
-        result = zfscheck.zfscheck("tank", display="full",
-                                   runner=_fake_runner())
+        with TemporaryDirectory() as tmp:
+            # Nonexistent by-uuid root: the failing "sdd" lookup must
+            # not consult the real /dev/disk/by-uuid.
+            by_uuid_root = str(Path(tmp) / "no-such-by-uuid")
+            result = zfscheck.zfscheck("tank", display="full",
+                                       runner=_fake_runner(),
+                                       by_uuid_root=by_uuid_root)
         config = result["config"]
         mirror_devices = config[0]["virtual devices"][0]["devices"]
         self.assertEqual(mirror_devices[0]["name"], "FakeModel FakeSerial")
