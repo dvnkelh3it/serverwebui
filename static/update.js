@@ -1440,6 +1440,97 @@ function initializeStorageInfo() {
   updateStorageInfo();
 }
 
+function dockerContainerAction(containerId, action) {
+  if (action === "remove" && !confirm(`Remove container ${containerId}?`))
+    return;
+
+  fetch(`/docker/containers/${containerId}/${action}`, {
+    method: "POST",
+  }).then((response) => {
+    if (response.ok)
+      showDocker();
+    else
+      alert(`Docker action '${action}' failed`);
+  });
+}
+
+function showDocker() {
+  if (typeof (disk_interval) !== "undefined") {
+    clearInterval(disk_interval);
+    disk_interval_set = false;
+  }
+  if (typeof (poolinfo_interval) !== "undefined") {
+    clearInterval(poolinfo_interval);
+    poolinfo_interval_set = false;
+  }
+  if (typeof (storageInfo_interval) !== "undefined") {
+    clearInterval(storageInfo_interval);
+    storageInfo_interval_set = false;
+  }
+
+  const storageBoxWrapper = document.getElementById("storage-box-wrapper");
+  removeChildren(storageBoxWrapper);
+
+  fetch("/docker/containers")
+    .then(function (response) {
+      if (!response.ok) {
+        storageBoxWrapper.innerHTML = `<h1 class="disk-na">N/A</h1>`;
+      } else {
+        return response.json();
+      }
+    })
+    .then((data) => {
+      if (data) {
+        const dockerTable = storageBoxWrapper.appendChild(document.createElement("table"));
+        setAttributes(dockerTable, {
+          class: "docker-table",
+          id: "docker-table",
+        });
+
+        const titleRow = dockerTable.appendChild(document.createElement("tr"));
+        for (const heading of ["Name", "Image", "State", "Status", "Ports", "Actions"]) {
+          const th = titleRow.appendChild(document.createElement("th"));
+          th.innerText = heading;
+        }
+
+        for (const container of data) {
+          const row = dockerTable.appendChild(document.createElement("tr"));
+
+          const nameTd = row.appendChild(document.createElement("td"));
+          nameTd.innerText = container.name || "";
+
+          const imageTd = row.appendChild(document.createElement("td"));
+          imageTd.innerText = container.image || "";
+
+          const stateTd = row.appendChild(document.createElement("td"));
+          stateTd.innerText = container.state || "";
+
+          const statusTd = row.appendChild(document.createElement("td"));
+          statusTd.innerText = container.status || "";
+
+          const portsTd = row.appendChild(document.createElement("td"));
+          portsTd.innerText = container.ports || "";
+
+          const actionsTd = row.appendChild(document.createElement("td"));
+          for (const action of ["start", "stop", "restart", "pause", "unpause", "remove"]) {
+            const button = actionsTd.appendChild(document.createElement("button"));
+            button.innerText = action.charAt(0).toUpperCase() + action.slice(1);
+            button.setAttribute("data-action", action);
+            button.onclick = () => dockerContainerAction(container.id, action);
+          }
+        }
+      }
+    });
+}
+
+async function dockerExists() {
+  const response = await fetch("/docker/containers");
+  if (!response.ok)
+    return false;
+  else
+    return true;
+}
+
 async function poolsExist() {
   const response = await fetch("/pools_name");
   if (!response.ok)
@@ -1471,6 +1562,12 @@ window.onload = function () {
       radios[1].setAttribute("disabled", "");
   });
   radios[2].addEventListener("click", showSmart);
+  dockerExists().then((exists) => {
+    if (exists)
+      radios[3].addEventListener("click", showDocker);
+    else
+      radios[3].setAttribute("disabled", "");
+  });
 
   for (let i = 0, length = radios.length; i < length; i++) {
     if (radios[i].checked) {
@@ -1480,6 +1577,8 @@ window.onload = function () {
         initializeZpoolInfo();
       else if (i == 2)
         showSmart();
+      else if (i == 3)
+        showDocker();
     }
   }
 

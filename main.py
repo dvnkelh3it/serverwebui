@@ -11,6 +11,7 @@ from datetime import datetime
 from flask import Response
 import smartcheck
 import storage
+import docker_api
 import json
 from logging.handlers import RotatingFileHandler
 import traceback
@@ -436,6 +437,52 @@ def get_storage_usage():
         return Response(
             "Couldn't retrieve storage usage",
             status=500
+        )
+
+@app.route('/docker/containers')
+def get_docker_containers():
+    if not docker_api.docker_available():
+        return Response("Docker is not available", status=501)
+    try:
+        return jsonify(docker_api.list_containers())
+    except Exception as e:
+        log.error(f"Couldn't retrieve Docker containers: {e}")
+        return Response(
+            f"Couldn't retrieve Docker containers: {e}",
+            status=500
+        )
+
+@app.route('/docker/stats')
+def get_docker_stats():
+    if not docker_api.docker_available():
+        return Response("Docker is not available", status=501)
+    try:
+        return jsonify(docker_api.get_container_stats())
+    except Exception as e:
+        log.error(f"Couldn't retrieve Docker container stats: {e}")
+        return Response(
+            f"Couldn't retrieve Docker container stats: {e}",
+            status=500
+        )
+
+@app.route('/docker/containers/<container_id>/<action>', methods=["POST"])
+def docker_container_action(container_id, action):
+    try:
+        docker_api.container_action(container_id, action)
+        return Response(
+            f"Container {container_id} action '{action}' succeeded",
+            status=200
+        )
+    except ValueError as e:
+        return Response(
+            f"Invalid container action '{action}': {e}",
+            status=400
+        )
+    except Exception as e:
+        log.error(f"Couldn't perform Docker action '{action}' on container {container_id}: {e}")
+        return Response(
+            f"Couldn't perform Docker action '{action}' on container {container_id}: {e}",
+            status=502
         )
 
 @app.route('/netio')
