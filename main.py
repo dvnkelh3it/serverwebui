@@ -10,6 +10,7 @@ import logging
 from datetime import datetime
 from flask import Response
 import smartcheck
+import storage
 import json
 from logging.handlers import RotatingFileHandler
 import traceback
@@ -453,17 +454,8 @@ def edit_link():
 
 @app.route('/get_storage_usage')
 def get_storage_usage():
-    try: #TODO instead of excluding filesystems, try only including the needed ones
-        command = """df -h | grep -vE '^(overlay|tmpfs|devtmpfs|squashfs|proc|sysfs|efivarfs|cgroup2?|debugfs|tracefs|pstore|securityfs|devpts|fusectl|mqueue|autofs|rpc_pipefs|binfmt_misc|bpf)' | tr -s ' ' | jq -sR 'split("\n") | .[1:-1] | map(split(" ")) |
-        map({"file_system": .[0],
-            "total": .[1],
-            "used": .[2],
-            "available": .[3],
-            "used_percent": .[4],
-            "mounted": .[5]})'
-        """
-        storage_usage = check_output(command, shell=True, encoding='cp850')
-        return jsonify(json.loads(storage_usage))
+    try:
+        return jsonify(storage.get_storage_usage())
     except Exception as e:
         log.error(f"Couldn't retrieve storage usage: {e}")
         return Response(
