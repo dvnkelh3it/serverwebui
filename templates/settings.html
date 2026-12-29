@@ -67,6 +67,14 @@
                         </select>
                     </div>
                     <div class="setting-div">
+                        <div class="setting-title">ZFS disk names</div>
+                        <div class="setting-desc">Specify whether ZFS disks are shown by their short name (/dev/sdx) or by their full name / UUID.</div>
+                        <select id="zfs-disk-names" name="zfs-disk-names" title="Choose the ZFS disk name format">
+                            <option value="short">Short name (/dev/sdx)</option>
+                            <option value="full">Full name / UUID</option>
+                        </select>
+                    </div>
+                    <div class="setting-div">
                         <div class="setting-title">Show active fans only</div>
                         <div class="setting-desc">Specify wether to only show active (>0 RPM) system fans</div>
                         <div class="setting-body">

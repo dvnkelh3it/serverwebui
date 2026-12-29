@@ -297,7 +297,12 @@ def get_disks_from_pool():
     if zfs_is_installed:
         try:
             pool = request.args["pool"]
-            zfsinfo = zfscheck.zfscheck(pool)
+            display = request.args.get("display")
+            if display not in ("short", "full"):
+                display = read_settings().get("zfs_disk_names", "short")
+                if display not in ("short", "full"):
+                    display = "short"
+            zfsinfo = zfscheck.zfscheck(pool, display=display)
             return jsonify(zfsinfo)
         except Exception as e:
             log.error(f"Couldn't check the status of the ZFS pool '{pool}': {e}")
@@ -333,7 +338,8 @@ def settings():
                 'log_level' : request.form.get("log-selector"),
                 'refresh_rate' : int(request.form.get("refresh-num")),
                 'max_size' : int(request.form.get("size-num")),
-                'active_fans' : request.form.get("active-fans")
+                'active_fans' : request.form.get("active-fans"),
+                'zfs_disk_names' : request.form.get("zfs-disk-names")
             }
             edit_settings(settings)
 

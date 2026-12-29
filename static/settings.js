@@ -10,6 +10,8 @@ function updateSettings() {
 
       const logLevelSelector = document.getElementById("log-selector");
 
+      const zfsDiskNamesSelector = document.getElementById("zfs-disk-names");
+
       const refreshNumber = document.getElementsByName('refresh-num')[0];
       const refreshRange = document.getElementsByName('refresh-ran')[0];
 
@@ -23,6 +25,8 @@ function updateSettings() {
       sizeRange.value = sizeNumber.value;
 
       setSelectedIndex(logLevelSelector, settings["log_level"]);
+
+      setSelectedIndex(zfsDiskNamesSelector, settings["zfs_disk_names"]);
 
       refreshNumber.value = settings["refresh_rate"];
       refreshRange.value = refreshNumber.value;
