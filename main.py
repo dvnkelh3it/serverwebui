@@ -4,8 +4,8 @@ import psutil
 import zfscheck
 from os import system
 from threading import *
-from nvitop import Device
 from db import *
+import gpu
 import logging
 from datetime import datetime
 from flask import Response
@@ -66,8 +66,6 @@ url_pattern = re.compile( #url validation, used in bookmarks
 def is_valid(url):
     return bool(url_pattern.match(url))
 
-devices = Device.all()
-
 pools = zfscheck.poolname()
 if type(pools) != int:
     zfs_is_installed = True
@@ -105,13 +103,8 @@ def get_cpu_util():
 @app.route('/gpu_util')
 def get_gpu_util():
     try:
-        utils = []
-        for dev in devices:
-            if type(dev.gpu_utilization()) == int:
-                utils.append(dev.gpu_utilization())
-            else:
-                utils.append("NaN")
-        return utils
+        return [g["util"] if g["util"] is not None else "NaN"
+                for g in gpu.get_gpus()]
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU usage: {e}")
         return Response(
@@ -133,13 +126,8 @@ def get_ram_util():
 @app.route('/vram_util')
 def get_vram_util():
     try:
-        vram_utils = []
-        for dev in devices:
-            if type(dev.memory_percent()) == float:
-                vram_utils.append(dev.memory_percent())
-            else:
-                vram_utils.append("NaN")
-        return vram_utils
+        return [g["vram_percent"] if g["vram_percent"] is not None else "NaN"
+                for g in gpu.get_gpus()]
     except Exception as e:
         log.error(f"Couldn't retrieve the VRAM usage: {e}")
         return Response(
@@ -162,12 +150,8 @@ def get_cpu_temp():
 @app.route('/gpu_temp')
 def get_gpu_temp():
     try:
-        gpu_temps = []
-        for dev in devices:
-            if type(dev.temperature()) == int:
-                gpu_temps.append(dev.temperature())
-            else: gpu_temps.append("NaN")
-        return gpu_temps
+        return [g["temp"] if g["temp"] is not None else "NaN"
+                for g in gpu.get_gpus()]
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU temperature: {e}")
         return Response(
@@ -190,13 +174,9 @@ def get_cpu_pwr():
 @app.route('/gpu_pwr')
 def get_gpu_pwr():
     try:
-        gpus_pwr = []
-        for dev in devices:
-            if type(dev.power_usage()) == int:
-                gpus_pwr.append(dev.power_usage()/1000)
-            else:
-                gpus_pwr.append("NaN")
-        return gpus_pwr
+        # gpu.py already converts power to watts for every vendor.
+        return [g["power"] if g["power"] is not None else "NaN"
+                for g in gpu.get_gpus()]
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU power usage: {e}")
         return Response(
@@ -386,13 +366,8 @@ def reset_settings():
 @app.route('/gpu_fan_speed')
 def get_gpu_fan_speed():
     try:
-        gpu_fans = []
-        for dev in devices:
-            if type(dev.fan_speed()) == int:
-                gpu_fans.append(dev.fan_speed())
-            else:
-                gpu_fans.append("NaN")
-        return jsonify(gpu_fans)
+        return jsonify([g["fan"] if g["fan"] is not None else "NaN"
+                        for g in gpu.get_gpus()])
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU fan speed: {e}")
         return Response(
