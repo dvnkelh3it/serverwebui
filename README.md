@@ -15,14 +15,10 @@ Tested on:
 
 Other distros should work but they might have problems with dependencies.
 
-Both Intel and AMD CPUs are supported, meanwhile only Nvidia GPUs are supported as of now. Support for Intel and AMD in the works.
+All x86 and main GPU brands are currently supported.
 
-## Roadmap
-Features coming in the future!
-
-- RAID information (mdadm)
-- Better selection of file systems in usage info (current one shows a lot of irrelevant system file systems)
-- AMD and Intel GPUs support
+## Disclaimer
+I made project for my personal use, and as such, it's tailored to my needs and preferences. This means you may not find some features you might see as essential, but feel free to ask me to implement them or fork this repo and do it yourself!
 
 ## Dependencies
 Make sure you have the appropriate dependencies for your distribution!
@@ -138,7 +134,7 @@ WebSocket cannot be constructed or closes before its first message,
 the client automatically falls back to the legacy `setRefreshRate()`
 HTTP polling, so the existing endpoints keep working unchanged.
 
-## Optional QUIC server (HTTP/3)
+## Optional QUIC server (HTTP/3) (just a test, ignore)
 
 `quic_server.py` is an optional, separate process (not part of the
 gunicorn/Flask app) that serves the same snapshot over QUIC/HTTP/3:
