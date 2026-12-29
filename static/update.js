@@ -941,6 +941,227 @@ function updateZfsInfo() {
     });
 }
 
+function applyCircle(value, dotId, divId) {
+  const div = document.getElementById(divId);
+  if (!div)
+    return;
+  if (typeof value !== "number" || !isFinite(value)) {
+    div.innerText = "N/A";
+    return;
+  }
+  div.innerText = value + "%";
+  if (value < 60)
+    changeCircle("rgb(54, 73, 247)", dotId, String(value));
+  else if (value < 85)
+    changeCircle("rgb(245, 208, 22)", dotId, String(value));
+  else
+    changeCircle("red", dotId, String(value));
+}
+
+function applySnapshot(data) {
+  if (!data || typeof data !== "object")
+    return;
+
+  applyCircle(data.cpu, "dot", "cpu_util_div");
+  applyCircle(data.ram, "ram-dot", "ram_util_div");
+
+  const gpus = Array.isArray(data.gpus) ? data.gpus : [];
+  if (gpus.length == 0) {
+    const gpuDiv = document.getElementById("gpu_util_div");
+    if (gpuDiv)
+      gpuDiv.innerText = "N/A";
+    changeCircle("red", "gpu-dot", "0");
+    const vramDiv = document.getElementById("vram_util_div");
+    if (vramDiv)
+      vramDiv.innerText = "N/A";
+    changeCircle("red", "vram-dot", "0");
+  } else {
+    applyCircle(gpus[0] ? gpus[0].util : null, "gpu-dot", "gpu_util_div");
+    applyCircle(gpus[0] ? gpus[0].vram_percent : null, "vram-dot", "vram_util_div");
+  }
+
+  const cpuTempDiv = document.getElementById("cpu-temp-div");
+  if (cpuTempDiv) {
+    if (data.cpu_temp == null) {
+      cpuTempDiv.innerText = "N/A";
+      cpuTempDiv.style.color = "grey";
+    } else {
+      cpuTempDiv.innerText = data.cpu_temp + "°C";
+      cpuTempDiv.style.color = "white";
+    }
+  }
+
+  const tempRectangle = document.getElementById("temp-rectangle");
+  const initialTempContainer = document.getElementById("initial-gpu-temp-container");
+  if (tempRectangle && initialTempContainer) {
+    const gpusTempContainer = tempRectangle.appendChild(document.createElement("div"));
+    removeChildren(initialTempContainer);
+    if (document.getElementById("gpus-temp-container") != null)
+      document.getElementById("gpus-temp-container").remove();
+    gpusTempContainer.setAttribute("id", "gpus-temp-container");
+    removeChildren(gpusTempContainer);
+    gpus.forEach((gpu, index) => {
+      const gpuTempTitle = gpusTempContainer.appendChild(document.createElement("div"));
+      setAttributes(gpuTempTitle, {
+        class: "mini-box-title",
+        style: "padding-top: 30px;",
+      });
+      gpuTempTitle.innerText = `GPU${index}:`;
+      const gpuTempValue = gpusTempContainer.appendChild(document.createElement("div"));
+      setAttributes(gpuTempValue, {
+        class: "mini-box-values",
+        style: "color: white;",
+      });
+      gpuTempValue.innerText = gpu && gpu.temp != null ? `${gpu.temp}°C` : "NaN°C";
+    });
+  }
+
+  const cpuPwrDiv = document.getElementById("cpu-pwr-div");
+  if (cpuPwrDiv) {
+    if (data.cpu_power == null) {
+      cpuPwrDiv.innerText = "N/A";
+      cpuPwrDiv.style.color = "grey";
+    } else {
+      cpuPwrDiv.innerText = data.cpu_power + "W";
+      cpuPwrDiv.style.color = "white";
+    }
+  }
+
+  const pwrRectangle = document.getElementById("pwr-rectangle");
+  const initialPowerContainer = document.getElementById("initial-gpu-pwr-container");
+  if (pwrRectangle && initialPowerContainer) {
+    removeChildren(initialPowerContainer);
+    if (document.getElementById("gpus-pwr-container") != null)
+      document.getElementById("gpus-pwr-container").remove();
+    const gpusPwrContainer = pwrRectangle.appendChild(document.createElement("div"));
+    gpusPwrContainer.setAttribute("id", "gpus-pwr-container");
+    removeChildren(gpusPwrContainer);
+    gpus.forEach((gpu, index) => {
+      const gpuPowerTitle = gpusPwrContainer.appendChild(document.createElement("div"));
+      setAttributes(gpuPowerTitle, {
+        class: "mini-box-title",
+        style: "padding-top: 30px;",
+      });
+      gpuPowerTitle.innerText = `GPU${index}:`;
+      const gpuPowerValue = gpusPwrContainer.appendChild(document.createElement("div"));
+      setAttributes(gpuPowerValue, {
+        class: "mini-box-values",
+        style: "color: white;",
+      });
+      gpuPowerValue.innerText = gpu && gpu.power != null ? `${gpu.power}W` : "NaN";
+    });
+  }
+
+  const gpuFanTitle = document.getElementById("gpu-fan-title");
+  const gpuFanValue = document.getElementById("gpu-fan-value");
+  const gpuUpArrow = document.getElementById("gpu-up-arrow");
+  const gpuDownArrow = document.getElementById("gpu-down-arrow");
+  if (gpuFanTitle && gpuFanValue) {
+    if (gpus.length == 0) {
+      gpuFanTitle.innerText = " GPU: ";
+      gpuFanValue.innerText = "No fan found";
+      if (gpuUpArrow)
+        gpuUpArrow.classList.add("gray-border");
+      if (gpuDownArrow)
+        gpuDownArrow.classList.add("gray-border");
+    } else {
+      if (typeof selectedGpuFan !== "number" || selectedGpuFan < 0 || selectedGpuFan >= gpus.length)
+        selectedGpuFan = 0;
+      if (gpuUpArrow) {
+        if (selectedGpuFan <= 0)
+          gpuUpArrow.classList.add("gray-border");
+        else
+          gpuUpArrow.classList.remove("gray-border");
+      }
+      if (gpuDownArrow) {
+        if (selectedGpuFan >= gpus.length - 1)
+          gpuDownArrow.classList.add("gray-border");
+        else
+          gpuDownArrow.classList.remove("gray-border");
+      }
+      gpuFanTitle.innerText = ` GPU${selectedGpuFan}:`;
+      const fan = gpus[selectedGpuFan] ? gpus[selectedGpuFan].fan : null;
+      gpuFanValue.innerText = fan != null ? ` ${fan}%` : " NaN";
+    }
+  }
+
+  const sysFanTitle = document.getElementById("sys-fan-title");
+  const sysFanValue = document.getElementById("sys-fan-value");
+  const sysUpArrow = document.getElementById("sys-up-arrow");
+  const sysDownArrow = document.getElementById("sys-down-arrow");
+  const fans = Array.isArray(data.fans_all) ? data.fans_all : [];
+  if (sysFanTitle && sysFanValue) {
+    if (fans.length == 0) {
+      sysFanTitle.innerText = " SYS: ";
+      sysFanValue.innerText = "No fan found";
+      if (sysUpArrow)
+        sysUpArrow.classList.add("gray-border");
+      if (sysDownArrow)
+        sysDownArrow.classList.add("gray-border");
+    } else {
+      if (typeof selectedSystemFan !== "number" || selectedSystemFan < 0 || selectedSystemFan >= fans.length)
+        selectedSystemFan = 0;
+      if (sysUpArrow) {
+        if (selectedSystemFan <= 0)
+          sysUpArrow.classList.add("gray-border");
+        else
+          sysUpArrow.classList.remove("gray-border");
+      }
+      if (sysDownArrow) {
+        if (selectedSystemFan >= fans.length - 1)
+          sysDownArrow.classList.add("gray-border");
+        else
+          sysDownArrow.classList.remove("gray-border");
+      }
+      const fan = fans[selectedSystemFan];
+      if (fan && fan[0] == "")
+        sysFanTitle.innerText = ` SYS${selectedSystemFan}:`;
+      else if (fan)
+        sysFanTitle.innerText = ` ${fan[0]}`;
+      if (fan)
+        sysFanValue.innerText = ` ${fan[1]} RPM`;
+    }
+  }
+}
+
+function connectMetricsWebSocket() {
+  let receivedFirstMessage = false;
+  let fallbackStarted = false;
+
+  function fallbackToPolling() {
+    if (fallbackStarted)
+      return;
+    fallbackStarted = true;
+    setRefreshRate();
+  }
+
+  let socket;
+  try {
+    const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${scheme}://${window.location.host}/ws/metrics`);
+  } catch (e) {
+    fallbackToPolling();
+    return;
+  }
+
+  socket.onmessage = function (event) {
+    receivedFirstMessage = true;
+    try {
+      applySnapshot(JSON.parse(event.data));
+    } catch (e) {
+      // Ignore malformed snapshot messages; keep the socket open.
+    }
+  };
+  socket.onerror = function () {
+    if (!receivedFirstMessage)
+      fallbackToPolling();
+  };
+  socket.onclose = function () {
+    if (!receivedFirstMessage)
+      fallbackToPolling();
+  };
+}
+
 function setRefreshRate() {
   fetch("/get_settings")
     .then((response) => response.json())
@@ -1551,7 +1772,7 @@ window.onload = function () {
   selectedSystemFan = 0;
   selectedGpuFan = 0;
 
-  setRefreshRate();
+  connectMetricsWebSocket();
   setInterval(() => UpdateTimeDiv(), 1000);
 
   radios[0].addEventListener("click", initializeStorageInfo);

@@ -126,3 +126,28 @@ Run the install script:
 During the installation, you will be prompted for the port to use and the number of workers. Once entered, the installation should complete on its own.
 
 The dashboard should now be reachable at the port of choice.
+
+## Live metrics: WebSocket
+
+The dashboard's refresh-rate widgets (CPU/RAM/GPU/VRAM, temperatures,
+power and fans) are pushed over a WebSocket at `ws://<host>/ws/metrics`
+(`wss://` when the page is served over HTTPS) instead of being polled
+independently. The server sends one aggregated JSON snapshot at a time,
+at the `refresh_rate` from `/get_settings` (2000 ms fallback). If the
+WebSocket cannot be constructed or closes before its first message,
+the client automatically falls back to the legacy `setRefreshRate()`
+HTTP polling, so the existing endpoints keep working unchanged.
+
+## Optional QUIC server (HTTP/3)
+
+`quic_server.py` is an optional, separate process (not part of the
+gunicorn/Flask app) that serves the same snapshot over QUIC/HTTP/3:
+
+```
+pip install aioquic
+python3 quic_server.py --host 127.0.0.1 --port 8443 --cert server.crt --key server.key
+```
+
+It serves `GET /metrics` (the `metrics.snapshot()` JSON) and
+`GET /health` (`{"ok": true}`); other paths return 404. A real TLS
+certificate and private key are required.

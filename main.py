@@ -13,6 +13,8 @@ import smartcheck
 import storage
 import docker_api
 import json
+import metrics
+from flask_sock import Sock
 from logging.handlers import RotatingFileHandler
 import traceback
 import fastfetch_parse
@@ -26,6 +28,7 @@ if not settings_are_valid():
 now = datetime.now()
 dt_string = now.strftime("%d_%m_%Y_%H_%M_%S")
 app = Flask(__name__)
+sock = Sock(app)
 app_settings = read_settings()
 
 log_levels = {
@@ -71,10 +74,37 @@ def nospace(string):
 def index():
     return render_template('index.html')
 
+@sock.route("/ws/metrics")
+def ws_metrics(ws):
+    """Push metrics.snapshot() JSON at the configured refresh rate.
+
+    Falls back to 2000 ms when settings cannot be read or contain
+    no usable refresh_rate.  Client disconnects end the loop
+    gracefully instead of propagating an exception.
+    """
+    while True:
+        try:
+            refresh_rate = read_settings().get("refresh_rate", 2000)
+            if not isinstance(refresh_rate, (int, float)) or refresh_rate <= 0:
+                refresh_rate = 2000
+        except Exception:
+            refresh_rate = 2000
+        try:
+            ws.send(json.dumps(metrics.snapshot()))
+        except Exception:
+            break
+        try:
+            sleep(refresh_rate / 1000)
+        except Exception:
+            break
+
 @app.route('/cpu_util')
 def get_cpu_util():
     try:
-        return jsonify(cpu_util = psutil.cpu_percent(1))
+        value = metrics.cpu_util()
+        if value is None:
+            raise ValueError("CPU usage unavailable")
+        return jsonify(cpu_util = value)
     except Exception as e:
         log.error(f"Couldn't retrieve the CPU usage: {e}")
         return Response(
@@ -85,8 +115,10 @@ def get_cpu_util():
 @app.route('/gpu_util')
 def get_gpu_util():
     try:
-        return [g["util"] if g["util"] is not None else "NaN"
-                for g in gpu.get_gpus()]
+        result = metrics.gpu_metrics()
+        if result is None:
+            raise ValueError("GPU usage unavailable")
+        return [v if v is not None else "NaN" for v in result["util"]]
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU usage: {e}")
         return Response(
@@ -97,7 +129,10 @@ def get_gpu_util():
 @app.route('/ram_util')
 def get_ram_util():
     try:
-        return jsonify(ram_util = str(psutil.virtual_memory()[2]))
+        value = metrics.ram_util()
+        if value is None:
+            raise ValueError("RAM usage unavailable")
+        return jsonify(ram_util = str(value))
     except Exception as e:
         log.error(f"Couldn't retrieve the RAM usage: {e}")
         return Response(
@@ -108,8 +143,10 @@ def get_ram_util():
 @app.route('/vram_util')
 def get_vram_util():
     try:
-        return [g["vram_percent"] if g["vram_percent"] is not None else "NaN"
-                for g in gpu.get_gpus()]
+        result = metrics.gpu_metrics()
+        if result is None:
+            raise ValueError("VRAM usage unavailable")
+        return [v if v is not None else "NaN" for v in result["vram_percent"]]
     except Exception as e:
         log.error(f"Couldn't retrieve the VRAM usage: {e}")
         return Response(
@@ -120,8 +157,10 @@ def get_vram_util():
 @app.route('/cpu_temp')
 def get_cpu_temp():
     try:
-        cpu_temperature = psutil.sensors_temperatures()['coretemp'][0].current
-        return jsonify(cpu_temp = str(int(cpu_temperature)))
+        value = metrics.cpu_temp()
+        if value is None:
+            raise ValueError("CPU temperature unavailable")
+        return jsonify(cpu_temp = str(int(value)))
     except Exception as e:
         log.error(f"Couldn't retrieve the CPU temperature: {e}")
         return Response(
@@ -132,8 +171,10 @@ def get_cpu_temp():
 @app.route('/gpu_temp')
 def get_gpu_temp():
     try:
-        return [g["temp"] if g["temp"] is not None else "NaN"
-                for g in gpu.get_gpus()]
+        result = metrics.gpu_metrics()
+        if result is None:
+            raise ValueError("GPU temperature unavailable")
+        return [v if v is not None else "NaN" for v in result["temp"]]
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU temperature: {e}")
         return Response(
@@ -144,8 +185,10 @@ def get_gpu_temp():
 @app.route('/cpu_pwr')
 def get_cpu_pwr():
     try:
-        cpu_power = nospace(check_output("turbostat --Summary --quiet --show PkgWatt --interval 1 -n1 | sed -n '2p'", shell=True, encoding='cp850').lower().split('\n')[0])
-        return jsonify(cpu_pwr = str(cpu_power))
+        value = metrics.cpu_power()
+        if value is None:
+            raise ValueError("CPU power usage unavailable")
+        return jsonify(cpu_pwr = str(value))
     except Exception as e:
         log.error(f"Couldn't retrieve the CPU power usage: {e}")
         return Response(
@@ -157,8 +200,10 @@ def get_cpu_pwr():
 def get_gpu_pwr():
     try:
         # gpu.py already converts power to watts for every vendor.
-        return [g["power"] if g["power"] is not None else "NaN"
-                for g in gpu.get_gpus()]
+        result = metrics.gpu_metrics()
+        if result is None:
+            raise ValueError("GPU power usage unavailable")
+        return [v if v is not None else "NaN" for v in result["power"]]
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU power usage: {e}")
         return Response(
@@ -350,8 +395,10 @@ def reset_settings():
 @app.route('/gpu_fan_speed')
 def get_gpu_fan_speed():
     try:
-        return jsonify([g["fan"] if g["fan"] is not None else "NaN"
-                        for g in gpu.get_gpus()])
+        result = metrics.gpu_metrics()
+        if result is None:
+            raise ValueError("GPU fan speed unavailable")
+        return jsonify([v if v is not None else "NaN" for v in result["fan"]])
     except Exception as e:
         log.error(f"Couldn't retrieve the GPU fan speed: {e}")
         return Response(
@@ -362,23 +409,11 @@ def get_gpu_fan_speed():
 @app.route('/system_fans_speed')
 def get_system_fans_speed():
     try:
-        fans = psutil.sensors_fans()
         group = request.args["group"]
-        fan_list = []
-
-        for key in fans:
-            for fan in fans[key]:
-                fan_list.append(fan)
-
-        if group == "active":
-            active_fans = []
-            for fan in fan_list:
-                if fan[1] == 0:
-                    active_fans.append(fan)
-            return jsonify(active_fans)
-        elif group == "all":
-            return jsonify(fan_list)
-
+        result = metrics.fans(group)
+        if result is None:
+            raise ValueError("System fan speed unavailable")
+        return jsonify(result)
     except Exception as e:
         log.error(f"Couldn't retrieve the speed of the fans in the system: {e}")
         return Response(status=500)
@@ -487,45 +522,18 @@ def docker_container_action(container_id, action):
 
 @app.route('/netio')
 def get_netio():
-    interface = request.args['interface']
-    counter = psutil.net_io_counters(pernic=True, nowrap=True)[interface]
-    oldDown = counter.bytes_recv
-    oldUp = counter.bytes_sent
-
-    sleep(1)
-
-    counter = psutil.net_io_counters(pernic=True, nowrap=True)[interface]
-    newDown = counter.bytes_recv
-    newUp = counter.bytes_sent
-
-    down = newDown - oldDown
-    up = newUp - oldUp
-
-    if down < 1024:
-        down = str(down) + "B/s"
-    elif 1024 < down < 1048576:
-        down /= 1024
-        down = str(round(down, 2)) + "KiB/s"
-    elif 1048576 <= down < 1073741824:
-        down /= 1048576
-        down = str(round(down, 2)) + "MiB/s"
-    elif down >= 1073741824:
-        down /= 1073741824
-        down = str(round(down, 2)) + "GiB/s"
-
-    if up < 1024:
-        up = str(up) + "B/s"
-    elif 1024 < up < 1048576:
-        up /= 1024
-        up = str(round(up, 2)) + "KiB/s"
-    elif 1048576 <= up < 1073741824:
-        up /= 1048576
-        up = str(round(up, 2)) + "MiB/s"
-    elif up >= 1073741824:
-        up /= 1073741824
-        up = str(round(up, 2)) + "GiB/s"
-
-    return [down, up]
+    try:
+        interface = request.args['interface']
+        result = metrics.netio_rate(interface)
+        if result is None:
+            raise ValueError("Network IO unavailable")
+        return result
+    except Exception as e:
+        log.error(f"Couldn't retrieve network IO: {e}")
+        return Response(
+            f"Couldn't retrieve network IO: {e}",
+            status=500
+        )
 
 log.info("App started succesfully")
 #Riccardo Luongo, 29/05/2025

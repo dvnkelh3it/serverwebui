@@ -1,5 +1,8 @@
 flask
+flask-sock
 nvitop
 psutil
 gunicorn
 zpool_status
+# Optional: only needed for quic_server.py (HTTP/3 / QUIC). Install it
+# separately with `pip install aioquic`; the Flask app does not need it.
