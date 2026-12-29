@@ -47,7 +47,8 @@ function showEdit(id, name, url) {
     const urlInput = linkUrl.appendChild(document.createElement('input'));
     setAttributes(urlInput, {
         'id': 'url-input',
-        'type': 'text',
+        'type': 'url',
+        'required': '',
         'class': 'form-control form-control-sm'
     });
     urlInput.value = url;
@@ -60,6 +61,17 @@ function showEdit(id, name, url) {
     applyBtn.addEventListener('click', fetchEdit);
 
     function fetchEdit() {
+        let parsedUrl;
+        try {
+            parsedUrl = new URL(urlInput.value);
+        } catch {
+            alert("Couldn't modify link: URL not valid.");
+            return;
+        }
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+            alert("Couldn't modify link: URL not valid.");
+            return;
+        }
         fetch("/edit_link", {
                 method: 'POST',
                 headers: {
@@ -68,9 +80,7 @@ function showEdit(id, name, url) {
                 body: JSON.stringify([nameInput.value, urlInput.value, id])
             })
             .then((response) => {
-                if (response.status == 400) {
-                    alert("Couldn't modify link: URL not valid.");
-                } else if (response.status == 500) {
+                if (response.status == 500) {
                     alert("Couldn't modify link: Check the logs for further information.");
                 }
                 updateLinkTable();

@@ -48,7 +48,8 @@
                             <label for="link-name">Name:</label><br>
                             <input type="text" name="link-name"  placeholder="Example" autocomplete="off" autofocus minlength="1"><br>
                             <label for="link-url">URL (use full link starting with http://):</label><br>
-                            <input type="text" name="link-url"  placeholder="https://example.com" autocomplete="off" minlength="1" >
+                            <input type="url" name="link-url" placeholder="https://example.com" autocomplete="off" minlength="1" required inputmode="url"><br>
+                            <small>The URL must start with http:// or https://.</small>
                             <div class="modal-footer" style="margin-top: 10px;">
                                 <button type="submit" class="btn btn-dark" data-bs-dismiss="modal">Save</button>
                             </div>

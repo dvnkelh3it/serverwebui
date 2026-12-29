@@ -14,7 +14,6 @@ import storage
 import json
 from logging.handlers import RotatingFileHandler
 import traceback
-import re
 import fastfetch_parse
 from time import sleep
 from settings import *
@@ -47,25 +46,6 @@ app.logger.addHandler(handler)
 app.logger.setLevel(log_level)
 log = app.logger
 app.secret_key = 'nigga' #not tryna make it secure, only used because it's required to use flash()
-
-url_pattern = re.compile( #url validation, used in bookmarks
-    r"^https?:\/\/"
-    r"("
-        r"(localhost)"
-        r"|"
-        r"([a-zA-Z0-9.-]+\.[a-zA-Z]{2,6})"       #domain
-        r"|"
-        r"(\d{1,3}(\.\d{1,3}){3})"               #IP
-    r")"
-    r"(:\d{1,5})?"                               #port
-    r"(\/[^\s]*)?"                               #path
-    r"(\?[^\s#]*)?"                              #query
-    r"(#[^\s]*)?$",                              #fragment
-    re.IGNORECASE
-)
-
-def is_valid(url):
-    return bool(url_pattern.match(url))
 
 pools = zfscheck.poolname()
 if type(pools) != int:
@@ -231,16 +211,12 @@ def edit_links():
         name = request.form.get("link-name")
         url = request.form.get("link-url")
 
-        if is_valid(url):
-            try:
-                create_link(name, url)
-                log.info(f"Created link '{name}', URL: {url}")
-            except Exception as e:
-                log.error(f"Couldn't create new link: {e}")
-                flash("Couldn't create link. Check the logs for further information")
-                return redirect(url_for("edit_links"))
-        else:
-            flash("Couldn't create link: URL is not valid!")
+        try:
+            create_link(name, url)
+            log.info(f"Created link '{name}', URL: {url}")
+        except Exception as e:
+            log.error(f"Couldn't create new link: {e}")
+            flash("Couldn't create link. Check the logs for further information")
             return redirect(url_for("edit_links"))
     return render_template('edit_links.html')
 
@@ -438,19 +414,12 @@ def edit_link():
         url = data[1]
         id = data[2]
 
-        if is_valid(url):
-            mod_link(name, url, id)
-            log.info(f"Modified link #{id}")
-            return Response(
-                f"Modified link #{id}",
-                status=200
-            )
-        else:
-            log.error(f"Couldn't modify link #{id}: URL is not valid!")
-            return Response(
-                f"URL not valid",
-                status=400
-            )
+        mod_link(name, url, id)
+        log.info(f"Modified link #{id}")
+        return Response(
+            f"Modified link #{id}",
+            status=200
+        )
     except Exception as e:
         log.error(f"Couldn't modify link #{id}: {e}")
         return Response(
