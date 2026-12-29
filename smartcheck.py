@@ -23,8 +23,19 @@ def smartcheck(drive):
 
     attributes = json.loads(attr_json.stdout)
 
-    if 'nvme' in drive:
-        return ('nvme',attributes['nvme_smart_health_information_log'], attr_json.returncode)
+    if attr_json.returncode != 0:
+        health = "warning"
     else:
-        return ('ata',attributes['ata_smart_attributes'], attr_json.returncode)
+        smart_status = attributes.get("smart_status") or {}
+        if smart_status.get("passed") is False:
+            health = "critical"
+        elif smart_status.get("passed") is True:
+            health = "healthy"
+        else:
+            health = "unknown"
+
+    if 'nvme' in drive:
+        return ('nvme',attributes['nvme_smart_health_information_log'], attr_json.returncode, health)
+    else:
+        return ('ata',attributes['ata_smart_attributes'], attr_json.returncode, health)
 #by Riccardo Luongo, 27/05/2025

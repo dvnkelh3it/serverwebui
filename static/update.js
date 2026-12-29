@@ -1340,6 +1340,7 @@ function updateDiskSelector() {
 
   const diskSelectorWrapper = storageBoxWrapper.appendChild(document.createElement("div"));
   const diskSelector = diskSelectorWrapper.appendChild(document.createElement("select"));
+  const smartHealth = diskSelectorWrapper.appendChild(document.createElement("span"));
   const warningWrapper = diskSelectorWrapper.appendChild(document.createElement("div"));
 
   diskSelectorWrapper.className = "disk-selector-wrapper";
@@ -1350,6 +1351,11 @@ function updateDiskSelector() {
     name: "disk-selector",
     title: "Choose a drive",
   });
+  setAttributes(smartHealth, {
+    id: "smart-health",
+    class: "smart-health",
+  });
+  smartHealth.innerText = "Health: unknown";
 
   fetch("/get_drives")
     .then((response) => response.json())
@@ -1382,6 +1388,12 @@ function updateSmartDiv() {
   fetch(`/smart_data?drive=${drive}`)
     .then(function (response) {
       if (!response.ok) {
+        const smartHealthBadge = document.getElementById("smart-health");
+        if (smartHealthBadge) {
+          smartHealthBadge.innerText = "Health: unknown";
+          smartHealthBadge.className = "smart-health smart-health-unknown";
+        }
+
         const box = document.getElementById("smart-table");
         const boxWrapper = document.getElementById("storage-box-wrapper");
 
@@ -1397,6 +1409,23 @@ function updateSmartDiv() {
     })
     .then((data) => {
       if (data) {
+        const smartHealthBadge = document.getElementById("smart-health");
+        if (smartHealthBadge) {
+          if (data[3] === "healthy") {
+            smartHealthBadge.innerText = "Health: healthy";
+            smartHealthBadge.className = "smart-health smart-health-healthy";
+          } else if (data[3] === "warning") {
+            smartHealthBadge.innerText = "Health: warning";
+            smartHealthBadge.className = "smart-health smart-health-warning";
+          } else if (data[3] === "critical") {
+            smartHealthBadge.innerText = "Health: critical";
+            smartHealthBadge.className = "smart-health smart-health-critical";
+          } else {
+            smartHealthBadge.innerText = "Health: unknown";
+            smartHealthBadge.className = "smart-health smart-health-unknown";
+          }
+        }
+
         const warningWrapper = document.getElementById("warning-wrapper");
         removeChildren(warningWrapper);
 

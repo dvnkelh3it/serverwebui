@@ -868,6 +868,31 @@ table {
 #warning-wrapper {
     display: flex;
 }
+.smart-health {
+    display: inline-block;
+    margin-left: 10px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-weight: bold;
+    align-self: center;
+    white-space: nowrap;
+}
+.smart-health-healthy {
+    background-color: rgb(40, 167, 69);
+    color: white;
+}
+.smart-health-warning {
+    background-color: #ffc107;
+    color: rgb(33, 37, 41);
+}
+.smart-health-critical {
+    background-color: rgb(220, 53, 69);
+    color: white;
+}
+.smart-health-unknown {
+    background-color: rgb(128, 128, 128);
+    color: white;
+}
 .active-fans-checkbox {
     height: 20px;
     width: 20px;
