@@ -432,6 +432,17 @@ function updateGpuPwrDiv() {
     });
 }
 
+function setStorageBarClass(bar, percent, highClass) {
+  if (!bar || !highClass)
+    return;
+
+  const value = parseFloat(percent);
+  if (!isNaN(value) && value > 80)
+    bar.classList.add(highClass);
+  else
+    bar.classList.remove(highClass);
+}
+
 function UpdatePoolInfoDiv() {
   const dropValue = document.getElementById("pool-selector").value;
 
@@ -464,6 +475,7 @@ function UpdatePoolInfoDiv() {
 
         const percUsed = data[7].slice(0, -1);
         document.getElementById("storage-bar").setAttribute("value", percUsed);
+        setStorageBarClass(document.getElementById("storage-bar"), percUsed, "storage-bar-high");
       }
     });
 }
@@ -1401,6 +1413,7 @@ function updateStorageInfo() {
             max: "100",
             class: "storage-info-bar",
           });
+          setStorageBarClass(bar, drive["used_percent"], "storage-info-bar-high");
 
           const stats = diskWrapper.appendChild(document.createElement("div"));
           stats.classList.add("disk-stats");

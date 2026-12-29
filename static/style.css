@@ -173,6 +173,18 @@ progress::-moz-progress-bar {
     background-color: rgb(54, 73, 247);
     border-radius: 5px;
 }
+progress.storage-bar-high::-webkit-progress-value {
+    background-color: rgb(220, 38, 38);
+}
+progress.storage-bar-high::-moz-progress-bar {
+    background-color: rgb(220, 38, 38);
+}
+progress.storage-info-bar-high::-webkit-progress-value {
+    background-color: rgb(220, 38, 38);
+}
+progress.storage-info-bar-high::-moz-progress-bar {
+    background-color: rgb(220, 38, 38);
+}
 .perc-used {
     font-size: 18px;
     padding-top: 5px;
