@@ -41,6 +41,7 @@ PSEUDO_FSTYPES = {
     "configfs",
     "bdev",
     "lxcfs",
+    "fuse.lxcfs",
     "nsfs",
 }
 
@@ -91,6 +92,10 @@ def _is_pseudo(partition):
     if not fstype:
         return True
     if fstype.lower() in PSEUDO_FSTYPES:
+        return True
+    # Namespaced FUSE mounts (e.g. fuse.lxcfs) are pseudo; bare
+    # "fuse" (e.g. Proxmox /etc/pve) is a real entry.
+    if fstype.lower().startswith("fuse."):
         return True
     mountpoint = _field(partition, "mountpoint") or ""
     # /proc and /sys are always pseudo, whatever the fstype claims.

@@ -110,6 +110,26 @@ class StorageUsageTests(unittest.TestCase):
         self.assertIn("/broken", calls)
         self.assertIn("/unreadable", calls)
 
+    def test_fuse_namespaced_pseudo_excluded_bare_fuse_kept(self):
+        calls = []
+        partitions = [
+            Partition("lxcfs", "/var/lib/lxcfs", "fuse.lxcfs"),
+            Partition("pve", "/etc/pve", "fuse"),
+        ]
+        mapping = {
+            "/etc/pve": Usage(total=10 * GiB, used=4 * GiB,
+                              free=6 * GiB, percent=40.0),
+        }
+        result = storage.get_storage_usage(
+            partitions=partitions,
+            usage_fn=_fake_usage(mapping, calls, {}),
+        )
+        self.assertEqual([entry["mounted"] for entry in result],
+                         ["/etc/pve"])
+        self.assertEqual([entry["file_system"] for entry in result],
+                         ["pve"])
+        self.assertNotIn("/var/lib/lxcfs", calls)
+
     def test_pseudo_fstypes_set(self):
         expected = {
             "tmpfs", "devtmpfs", "proc", "sysfs", "devpts", "cgroup",
@@ -117,7 +137,7 @@ class StorageUsageTests(unittest.TestCase):
             "tracefs", "pstore", "securityfs", "fusectl", "mqueue",
             "autofs", "rpc_pipefs", "binfmt_misc", "bpf", "ramfs",
             "hugetlbfs", "pipefs", "resctrl", "kvm", "configfs", "bdev",
-            "lxcfs", "nsfs",
+            "lxcfs", "fuse.lxcfs", "nsfs",
         }
         self.assertTrue(expected.issubset(storage.PSEUDO_FSTYPES))
 
